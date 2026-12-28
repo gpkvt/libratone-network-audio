@@ -1,0 +1,13 @@
+Source: libratone-network-audio
+Section: sound
+Priority: optional
+Maintainer: Local package build <noreply@example.com>
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+
+Package: libratone-network-audio
+Architecture: all
+Depends: ${python3:Depends}, ${misc:Depends}, pipewire-pulse, ffmpeg
+Description: PipeWire system audio bridge for Libratone DLNA speakers
+ Prototype bridge for routing desktop audio to network Libratone speakers.
