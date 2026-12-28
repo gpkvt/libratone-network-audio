@@ -20,7 +20,8 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=Path("~/.config/libratone-network-audio/config.toml").expanduser())
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("serve", help="serve the live PipeWire monitor as MP3")
-    sub.add_parser("discover", help="discover UPnP media renderers")
+    discover_parser = sub.add_parser("discover", help="discover UPnP media renderers")
+    discover_parser.add_argument("--interface", help="LAN interface for SSDP multicast (default: config or wlan0)")
     for command in ("play", "stop", "pause"):
         item = sub.add_parser(command, help=f"{command} on a renderer")
         item.add_argument("--renderer-url", required=True, help="renderer description.xml URL")
@@ -31,6 +32,7 @@ def main() -> None:
     config = load_config(args.config)
     server = config.get("server", {})
     audio = config.get("audio", {})
+    network = config.get("network", {})
     command = args.command or "serve"
 
     if command == "serve":
@@ -38,7 +40,7 @@ def main() -> None:
                    audio.get("monitor_source", "libratone_audio_sink.monitor"),
                    int(audio.get("sample_rate", 44100)), int(audio.get("channels", 2)))
     elif command == "discover":
-        devices = discover()
+        devices = discover(interface=args.interface or network.get("interface", "wlan0"))
         if not devices:
             print("No UPnP MediaRenderer devices found.")
         for device in devices:
