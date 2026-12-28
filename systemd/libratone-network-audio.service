@@ -1,0 +1,12 @@
+[Unit]
+Description=Libratone Network Audio bridge (prototype)
+After=pipewire.service pipewire-pulse.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/libratone-network-audio --config %h/.config/libratone-network-audio/config.toml
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
