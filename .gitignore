@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+debian/.debhelper/
+debian/files
+debian/*.debhelper
+debian/libratone-network-audio/
