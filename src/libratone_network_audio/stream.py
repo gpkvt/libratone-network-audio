@@ -13,13 +13,15 @@ def make_handler(monitor_source: str, sample_rate: int, channels: int):
 
         def do_GET(self) -> None:
             if self.path == "/health":
+                available = bool(shutil.which("ffmpeg"))
                 body = json.dumps({
-                    "status": "ready" if shutil.which("ffmpeg") else "missing-dependency",
-                    "streaming": self.path == "/stream.mp3",
+                    "status": "ready" if available else "missing-dependency",
+                    "streaming": "on-demand",
+                    "stream_endpoint": "/stream.mp3",
                     "audio_source": monitor_source,
-                    "ffmpeg_available": bool(shutil.which("ffmpeg")),
+                    "ffmpeg_available": available,
                 }).encode()
-                self.send_response(200)
+                self.send_response(200 if available else 503)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
@@ -33,21 +35,27 @@ def make_handler(monitor_source: str, sample_rate: int, channels: int):
                 return
 
             command = [
-                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "warning",
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
                 "-f", "pulse", "-i", monitor_source,
                 "-ac", str(channels), "-ar", str(sample_rate),
                 "-codec:a", "libmp3lame", "-b:a", "192k",
                 "-f", "mp3", "pipe:1",
             ]
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            self.send_response(200)
-            self.send_header("Content-Type", "audio/mpeg")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Connection", "close")
-            self.end_headers()
-            logging.info("DLNA client %s connected to live audio", self.client_address[0])
+            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             try:
                 assert process.stdout is not None
+                first_chunk = process.stdout.read(8192)
+                if not first_chunk:
+                    self.send_error(503, "FFmpeg could not read the configured audio monitor")
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                logging.info("DLNA client %s connected to live audio", self.client_address[0])
+                self.wfile.write(first_chunk)
+                self.wfile.flush()
                 while True:
                     chunk = process.stdout.read(8192)
                     if not chunk:
@@ -57,14 +65,13 @@ def make_handler(monitor_source: str, sample_rate: int, channels: int):
             except (BrokenPipeError, ConnectionResetError):
                 logging.info("DLNA client %s disconnected", self.client_address[0])
             finally:
-                process.terminate()
+                if process.poll() is None:
+                    process.terminate()
                 try:
                     process.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
-                if process.stderr:
-                    process.stderr.close()
                 if process.stdout:
                     process.stdout.close()
 
