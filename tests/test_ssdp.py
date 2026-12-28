@@ -71,7 +71,7 @@ class SSDPParsingTests(unittest.TestCase):
         with patch.object(ssdp, "_interface_ipv4", return_value="192.168.42.127"), \
              patch.object(ssdp.socket, "socket", return_value=fake), \
              patch.object(ssdp, "describe", return_value=renderer), \
-             patch.object(ssdp.time, "monotonic", side_effect=[0.0, 4.0]):
+             patch.object(ssdp.time, "monotonic", side_effect=[0.0, 0.0, 4.0]):
             devices = ssdp.discover(interface="wlan0")
 
         self.assertEqual(devices, [renderer])
