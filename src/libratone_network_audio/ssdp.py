@@ -109,7 +109,7 @@ def discover(timeout: float = 3.0, interface: str = "wlan0") -> list[Renderer]:
             received += 1
             status, headers = _parse_ssdp(data)
             location = headers.get("location", "")
-            LOGGER.debug(
+            LOGGER.info(
                 "SSDP datagram #%d from %s: %s; NT=%s; NTS=%s; LOCATION=%s",
                 received, source, status, headers.get("nt", headers.get("st", "")),
                 headers.get("nts", ""), location,
