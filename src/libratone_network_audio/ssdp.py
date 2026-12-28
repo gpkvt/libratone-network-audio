@@ -10,6 +10,11 @@ from dataclasses import dataclass
 from urllib.parse import urljoin
 
 
+SSDP_GROUP = "239.255.255.250"
+SSDP_PORT = 1900
+MEDIA_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
+
+
 @dataclass(frozen=True)
 class Renderer:
     name: str
@@ -37,6 +42,18 @@ def _interface_ipv4(interface: str) -> str:
         probe.close()
 
 
+def _parse_ssdp(data: bytes) -> tuple[str, dict[str, str]]:
+    lines = data.decode("utf-8", "ignore").splitlines()
+    if not lines:
+        return "", {}
+    headers: dict[str, str] = {}
+    for line in lines[1:]:
+        if ":" in line:
+            key, value = line.split(":", 1)
+            headers[key.strip().lower()] = value.strip()
+    return lines[0].strip().upper(), headers
+
+
 def describe(location: str, timeout: float = 3.0) -> Renderer | None:
     request = urllib.request.Request(location, headers={"User-Agent": "LibratoneNetworkAudio/0.2"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -59,31 +76,34 @@ def discover(timeout: float = 3.0, interface: str = "wlan0") -> list[Renderer]:
     local_address = _interface_ipv4(interface)
     message = "\r\n".join([
         "M-SEARCH * HTTP/1.1",
-        "HOST: 239.255.255.250:1900",
+        f"HOST: {SSDP_GROUP}:{SSDP_PORT}",
         'MAN: "ssdp:discover"',
         "MX: 2",
-        "ST: urn:schemas-upnp-org:device:MediaRenderer:1",
+        f"ST: {MEDIA_RENDERER}",
         "", "",
     ]).encode("ascii")
     found: dict[str, Renderer] = {}
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(local_address))
-    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
-    sock.bind((local_address, 0))
-    sock.settimeout(0.25)
     try:
-        sock.sendto(message, ("239.255.255.250", 1900))
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(local_address))
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+        membership = socket.inet_aton(SSDP_GROUP) + socket.inet_aton(local_address)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
+        sock.bind(("", SSDP_PORT))
+        sock.settimeout(0.25)
+        sock.sendto(message, (SSDP_GROUP, SSDP_PORT))
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             try:
                 data, _ = sock.recvfrom(65507)
             except socket.timeout:
                 continue
-            headers = {}
-            for line in data.decode("utf-8", "ignore").splitlines()[1:]:
-                if ":" in line:
-                    key, value = line.split(":", 1)
-                    headers[key.strip().lower()] = value.strip()
+            status, headers = _parse_ssdp(data)
+            if status.startswith("NOTIFY ") and headers.get("nts", "").lower() != "ssdp:alive":
+                continue
+            if not (status.startswith("HTTP/") or status.startswith("NOTIFY ")):
+                continue
             location = headers.get("location")
             if not location or location in found:
                 continue
