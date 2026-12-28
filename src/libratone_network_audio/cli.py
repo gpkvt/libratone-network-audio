@@ -22,6 +22,7 @@ def main() -> None:
     sub.add_parser("serve", help="serve the live PipeWire monitor as MP3")
     discover_parser = sub.add_parser("discover", help="discover UPnP media renderers")
     discover_parser.add_argument("--interface", help="LAN interface for SSDP multicast (default: config or wlan0)")
+    discover_parser.add_argument("--timeout", type=float, default=10.0, help="seconds to listen for SSDP responses and announcements (default: 10)")
     for command in ("play", "stop", "pause"):
         item = sub.add_parser(command, help=f"{command} on a renderer")
         item.add_argument("--renderer-url", required=True, help="renderer description.xml URL")
@@ -40,7 +41,7 @@ def main() -> None:
                    audio.get("monitor_source", "libratone_audio_sink.monitor"),
                    int(audio.get("sample_rate", 44100)), int(audio.get("channels", 2)))
     elif command == "discover":
-        devices = discover(interface=args.interface or network.get("interface", "wlan0"))
+        devices = discover(timeout=args.timeout, interface=args.interface or network.get("interface", "wlan0"))
         if not devices:
             print("No UPnP MediaRenderer devices found.")
         for device in devices:
