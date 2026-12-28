@@ -1,50 +1,76 @@
-# Libratone Network Audio (prototype)
+# Libratone Network Audio
 
-A Linux system-audio-to-Libratone DLNA bridge prototype for Pop!_OS 24.04 / COSMIC.
+A Linux system-audio-to-Libratone DLNA bridge for Pop!_OS 24.04 / COSMIC.
 
-## Current scope
+## Implemented
 
-This first scaffold establishes the project layout and a basic user-space HTTP audio stream endpoint.
-It is **not yet a complete speaker driver**: UPnP discovery/control, PipeWire monitor capture,
-codec pipeline, speaker/group selection, and reconnect logic are follow-up implementation steps.
+- SSDP discovery of UPnP MediaRenderer devices and their AVTransport service.
+- UPnP AVTransport SetAVTransportURI, Play, Pause and Stop actions.
+- Live MP3 stream endpoint. When a speaker requests `/stream.mp3`, FFmpeg captures the configured PipeWire PulseAudio monitor and encodes MP3 in real time.
+- CLI commands for discovery and transport control.
 
-The intended architecture:
-- PipeWire virtual sink for all desktop audio
-- daemon captures its monitor stream and exposes a continuous HTTP audio stream
-- UPnP AVTransport starts that stream on a Libratone renderer
-- user service + distro-packaged dependencies; no manually downloaded upstream binaries
+This is an early playback implementation. It does not yet create/manage the virtual sink, provide a speaker chooser, coordinate SoundSpace groups, or automatically reconnect. Hardware compatibility, continuous playback, latency and stream buffering must still be verified with Libratone devices.
 
-## Requirements (APT)
+## APT dependencies
+
+Install only distro packages:
 
 ```sh
-sudo apt install python3 python3-venv python3-gi gir1.2-glib-2.0 pipewire pipewire-pulse wireplumber ffmpeg
+sudo apt install python3 python3-venv python3-pip ffmpeg pipewire pipewire-pulse wireplumber
 ```
 
-The packages above are a development starting point; exact runtime dependencies will be refined as the GStreamer/PipeWire capture implementation lands.
+Python 3.11 or newer is required. No third-party Python runtime packages are required.
 
-## Run the prototype
+## Install for development
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e .
-libratone-network-audio --config config.example.toml
+mkdir -p ~/.config/libratone-network-audio
+cp config.example.toml ~/.config/libratone-network-audio/config.toml
 ```
 
-Then check `http://127.0.0.1:8765/health`.
+## Discover speakers
 
-## Roadmap
+```sh
+libratone-network-audio --config ~/.config/libratone-network-audio/config.toml discover
+```
 
-1. PipeWire virtual sink installer and safe removal
-2. UPnP/SSDP discovery with device details and friendly names
-3. AVTransport control and one-speaker streaming proof of concept
-4. Capture virtual-sink monitor and encode a continuous DLNA-compatible stream
-5. Start/stop/pause, reconnection, backoff and playback recovery
-6. Libratone group support and COSMIC-friendly device chooser
-7. Debian package, systemd user service, integration tests and hardware validation
+The command prints each renderer's description URL and AVTransport control URL.
 
-## Hardware validation
+## Start the live stream
 
-Test with a standalone Libratone renderer first, then existing SoundSpace Link groups.
-DLNA live streams can introduce buffering and may behave differently from file playback;
-latency, uninterrupted streaming, pause/resume and recovery need real-speaker validation.
+Ensure the configured monitor source exists (for example, create the project's virtual sink first), then run:
+
+```sh
+libratone-network-audio --config ~/.config/libratone-network-audio/config.toml serve
+```
+
+Check `http://127.0.0.1:8765/health`. The speaker must be able to reach the host's LAN address on TCP port 8765. Do not use 127.0.0.1 in the stream URL sent to the speaker.
+
+## Start playback
+
+In another terminal, substitute the renderer description URL from discovery and the computer's LAN IP:
+
+```sh
+libratone-network-audio --config ~/.config/libratone-network-audio/config.toml play \
+  --renderer-url http://192.168.42.132:49152/description.xml \
+  --stream-url http://192.168.42.X:8765/stream.mp3
+```
+
+Pause and stop use the same renderer URL:
+
+```sh
+libratone-network-audio --config ~/.config/libratone-network-audio/config.toml pause --renderer-url http://192.168.42.132:49152/description.xml
+libratone-network-audio --config ~/.config/libratone-network-audio/config.toml stop --renderer-url http://192.168.42.132:49152/description.xml
+```
+
+The stream is pulled by the renderer. If the speaker cannot fetch the URL, check UFW and ensure TCP 8765 is allowed from the LAN.
+
+## Current limitations
+
+- One HTTP stream client currently starts one FFmpeg capture process; multiple simultaneous speakers do not yet share a synchronized encoded stream.
+- No automatic network-interface/IP selection, virtual-sink lifecycle, group management, recovery loop, or COSMIC UI.
+- The HTTP health endpoint confirms service availability, not that a speaker is playing.
+- Real Libratone hardware testing is required before claiming playback support.
