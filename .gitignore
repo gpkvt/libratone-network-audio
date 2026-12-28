@@ -7,3 +7,7 @@ debian/.debhelper/
 debian/files
 debian/*.debhelper
 debian/libratone-network-audio/
+
+# Additional Python development artifacts
+*.egg-info/
+.pytest_cache/
