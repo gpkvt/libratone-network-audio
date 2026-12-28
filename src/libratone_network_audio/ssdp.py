@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import fcntl
+import logging
 import socket
 import struct
 import time
@@ -13,6 +14,7 @@ from urllib.parse import urljoin
 SSDP_GROUP = "239.255.255.250"
 SSDP_PORT = 1900
 MEDIA_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,7 @@ def describe(location: str, timeout: float = 3.0) -> Renderer | None:
 
 def discover(timeout: float = 3.0, interface: str = "wlan0") -> list[Renderer]:
     local_address = _interface_ipv4(interface)
+    LOGGER.info("Starting SSDP discovery on %s (%s), listening on UDP %s", interface, local_address, SSDP_PORT)
     message = "\r\n".join([
         "M-SEARCH * HTTP/1.1",
         f"HOST: {SSDP_GROUP}:{SSDP_PORT}",
@@ -83,6 +86,8 @@ def discover(timeout: float = 3.0, interface: str = "wlan0") -> list[Renderer]:
         "", "",
     ]).encode("ascii")
     found: dict[str, Renderer] = {}
+    attempted: set[str] = set()
+    received = 0
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -91,28 +96,43 @@ def discover(timeout: float = 3.0, interface: str = "wlan0") -> list[Renderer]:
         membership = socket.inet_aton(SSDP_GROUP) + socket.inet_aton(local_address)
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
         sock.bind(("", SSDP_PORT))
+        LOGGER.info("SSDP socket bound to %s; joined %s on %s", sock.getsockname(), SSDP_GROUP, interface)
         sock.settimeout(0.25)
         sock.sendto(message, (SSDP_GROUP, SSDP_PORT))
+        LOGGER.info("Sent MediaRenderer M-SEARCH via %s to %s:%s", local_address, SSDP_GROUP, SSDP_PORT)
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             try:
-                data, _ = sock.recvfrom(65507)
+                data, source = sock.recvfrom(65507)
             except socket.timeout:
                 continue
+            received += 1
             status, headers = _parse_ssdp(data)
+            location = headers.get("location", "")
+            LOGGER.debug(
+                "SSDP datagram #%d from %s: %s; NT=%s; NTS=%s; LOCATION=%s",
+                received, source, status, headers.get("nt", headers.get("st", "")),
+                headers.get("nts", ""), location,
+            )
             if status.startswith("NOTIFY ") and headers.get("nts", "").lower() != "ssdp:alive":
                 continue
             if not (status.startswith("HTTP/") or status.startswith("NOTIFY ")):
                 continue
-            location = headers.get("location")
-            if not location or location in found:
+            if not location or location in attempted:
                 continue
+            attempted.add(location)
+            LOGGER.info("Inspecting SSDP device description from %s (announced by %s)", location, source)
             try:
                 renderer = describe(location)
                 if renderer:
                     found[location] = renderer
-            except (OSError, ValueError, ET.ParseError):
-                continue
+                    LOGGER.info("Discovered MediaRenderer: %s at %s", renderer.name, location)
+                else:
+                    LOGGER.info("Device at %s has no supported AVTransport service", location)
+            except (OSError, ValueError, ET.ParseError) as error:
+                LOGGER.warning("Could not inspect SSDP device at %s: %s", location, error)
+        LOGGER.info("SSDP discovery finished: received %d datagrams, inspected %d descriptions, found %d renderers",
+                    received, len(attempted), len(found))
     finally:
         sock.close()
     return sorted(found.values(), key=lambda item: item.name.casefold())
