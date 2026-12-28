@@ -96,7 +96,7 @@ def discover(timeout: float = 3.0, interface: str = "wlan0") -> list[Renderer]:
         membership = socket.inet_aton(SSDP_GROUP) + socket.inet_aton(local_address)
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
         sock.bind(("", SSDP_PORT))
-        LOGGER.info("SSDP socket bound to %s; joined %s on %s", sock.getsockname(), SSDP_GROUP, interface)
+        LOGGER.info("SSDP socket bound to UDP %s; joined %s on %s", SSDP_PORT, SSDP_GROUP, interface)
         sock.settimeout(0.25)
         sock.sendto(message, (SSDP_GROUP, SSDP_PORT))
         LOGGER.info("Sent MediaRenderer M-SEARCH via %s to %s:%s", local_address, SSDP_GROUP, SSDP_PORT)
@@ -106,8 +106,10 @@ def discover(timeout: float = 3.0, interface: str = "wlan0") -> list[Renderer]:
                 data, source = sock.recvfrom(65507)
             except socket.timeout:
                 continue
-            received += 1
             status, headers = _parse_ssdp(data)
+            if source[0] == local_address and source[1] == SSDP_PORT and status.startswith("M-SEARCH "):
+                continue
+            received += 1
             location = headers.get("location", "")
             LOGGER.info(
                 "SSDP datagram #%d from %s: %s; NT=%s; NTS=%s; LOCATION=%s",
