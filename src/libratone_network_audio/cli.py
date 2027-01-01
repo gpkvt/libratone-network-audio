@@ -24,6 +24,7 @@ def main() -> None:
     sub.add_parser("serve", help="serve the live PipeWire monitor as MP3")
     discover_parser = sub.add_parser("discover", help="discover UPnP media renderers")
     discover_parser.add_argument("--interface", help="LAN interface for SSDP multicast (default: config or wlan0)")
+    discover_parser.add_argument("--timeout", type=float, default=10.0, help="seconds to listen for SSDP responses and announcements (default: 10)")
     for command in ("play", "stop", "pause"):
         item = sub.add_parser(command, help=f"{command} on a renderer")
         item.add_argument("--renderer-url", required=True, help="renderer description.xml URL")
@@ -44,7 +45,7 @@ def main() -> None:
     elif command == "discover":
         interface = args.interface or network.get("interface", "wlan0")
         try:
-            devices = discover(interface=interface)
+            devices = discover(timeout=args.timeout, interface=interface)
         except (OSError, ValueError) as error:
             raise SystemExit(
                 f"SSDP discovery on interface {interface!r} failed: {error}\n"
