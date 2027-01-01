@@ -4,7 +4,7 @@ A Linux system-audio-to-Libratone DLNA bridge for Pop!_OS 24.04 / COSMIC.
 
 ## Implemented
 
-- SSDP discovery of UPnP MediaRenderer devices and their AVTransport service.
+- SSDP discovery of UPnP MediaRenderer devices and their AVTransport service, with multicast explicitly bound to the configured LAN interface.
 - UPnP AVTransport SetAVTransportURI, Play, Pause and Stop actions.
 - Live MP3 stream endpoint. When a speaker requests `/stream.mp3`, FFmpeg captures the configured PipeWire PulseAudio monitor and encodes MP3 in real time.
 - CLI commands for discovery and transport control.
@@ -33,8 +33,13 @@ cp config.example.toml ~/.config/libratone-network-audio/config.toml
 
 ## Discover speakers
 
+SSDP multicast is sent over the configured LAN interface, rather than relying on the system multicast route. This matters when a VPN (such as Proton VPN) captures the default multicast route.
+
+Set `[network].interface` in the TOML file to the interface connected to the speakers' LAN (for example, `wlan0`), or override it for one run:
+
 ```sh
 libratone-network-audio --config ~/.config/libratone-network-audio/config.toml discover
+libratone-network-audio --config ~/.config/libratone-network-audio/config.toml discover --interface wlan0
 ```
 
 The command prints each renderer's description URL and AVTransport control URL.

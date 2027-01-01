@@ -2,6 +2,9 @@
 host = "0.0.0.0"
 port = 8765
 
+[network]
+interface = "wlan0"
+
 [audio]
 # PulseAudio compatibility source exposed by PipeWire.
 monitor_source = "libratone_audio_sink.monitor"
