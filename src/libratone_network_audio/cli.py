@@ -11,6 +11,8 @@ from .upnp import pause as pause_renderer, play as play_renderer, stop as stop_r
 
 
 def load_config(path: Path) -> dict:
+    if not path.exists():
+        return {}
     with path.open("rb") as stream:
         return tomllib.load(stream)
 
