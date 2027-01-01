@@ -11,6 +11,8 @@ from .upnp import pause as pause_renderer, play as play_renderer, stop as stop_r
 
 
 def load_config(path: Path) -> dict:
+    if not path.exists():
+        return {}
     with path.open("rb") as stream:
         return tomllib.load(stream)
 
@@ -41,7 +43,14 @@ def main() -> None:
                    audio.get("monitor_source", "libratone_audio_sink.monitor"),
                    int(audio.get("sample_rate", 44100)), int(audio.get("channels", 2)))
     elif command == "discover":
-        devices = discover(timeout=args.timeout, interface=args.interface or network.get("interface", "wlan0"))
+        interface = args.interface or network.get("interface", "wlan0")
+        try:
+            devices = discover(timeout=args.timeout, interface=interface)
+        except (OSError, ValueError) as error:
+            raise SystemExit(
+                f"SSDP discovery on interface {interface!r} failed: {error}\n"
+                "Select your LAN interface with --interface or [network].interface (see 'ip -br addr')."
+            ) from error
         if not devices:
             print("No UPnP MediaRenderer devices found.")
         for device in devices:
