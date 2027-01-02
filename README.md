@@ -93,3 +93,13 @@ The stream is pulled by the renderer. If the speaker cannot fetch the URL, check
 - No automatic network-interface/IP selection, virtual-sink lifecycle, group management, recovery loop, or COSMIC UI.
 - The HTTP health endpoint confirms service availability, not that a speaker is playing.
 - Real Libratone hardware testing is required before claiming playback support.
+
+## More
+
+- [Documentation](docs/README.md): configuration and troubleshooting
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md), [support](SUPPORT.md) and [security](SECURITY.md)
+
+## License
+
+[MIT](LICENSE)
