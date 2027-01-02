@@ -99,3 +99,7 @@ The stream is pulled by the renderer. If the speaker cannot fetch the URL, check
 - [Documentation](docs/README.md): configuration and troubleshooting
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md), [support](SUPPORT.md) and [security](SECURITY.md)
+
+## License
+
+[MIT](LICENSE)

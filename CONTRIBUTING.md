@@ -12,3 +12,5 @@ For playback problems, include the commit, your distribution, the speaker model 
 4. Run `make check`.
 5. Describe the change and the checks that you ran. Say so if you tested with a real speaker, and with which one.
 6. Update the README, the [guides](docs/README.md) and the [changelog](CHANGELOG.md) for changes that users notice, and disclose [AI assistance](AI_USAGE.md).
+
+Contributions are licensed under the [MIT License](LICENSE).
