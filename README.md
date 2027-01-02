@@ -21,6 +21,20 @@ sudo apt install python3 python3-venv python3-pip ffmpeg pipewire pipewire-pulse
 
 Python 3.11 or newer is required. No third-party Python runtime packages are required.
 
+## Install
+
+```sh
+make install
+```
+
+This clears the terminal, pulls the latest changes, and installs the program into its own virtual environment below `~/.local`, with the command in `~/.local/bin`. It also installs a systemd user service and creates `~/.config/libratone-network-audio/config.toml` if it does not exist. Run it again to update; the service is restarted if it is running. `make install UPDATE=0` skips the pull, and `make uninstall` removes everything except the configuration.
+
+Create the virtual sink first (`scripts/create-virtual-sink.sh`), then start the live stream as a service:
+
+```sh
+systemctl --user enable --now libratone-network-audio.service
+```
+
 ## Install for development
 
 ```sh
